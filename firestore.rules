@@ -1,0 +1,334 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isGroupLeader(groupId) {
+      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+      return isSignedIn() && (
+        group.get('creator_id', '') == request.auth.uid ||
+        (exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data.get('role', '') == 'LEADER')
+      );
+    }
+
+    function isGroupMember(groupId) {
+      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+      return isSignedIn() && (
+        group.get('memberIds', []).hasAny([request.auth.uid]) ||
+        exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      // Root admin check based on verified user email
+      return isSignedIn() && (
+        (request.auth.token.email == 'nguyencam94@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Helpers ---
+    
+    function isValidProduct(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+             data.description is string && data.description.size() <= 2000 &&
+             data.price is number && data.price >= 0 &&
+             data.imageUrl is string && data.imageUrl.size() <= 1000 &&
+             (data.sellerId == 'admin' || (isSignedIn() && data.sellerId == request.auth.uid)) &&
+             data.createdAt == request.time;
+    }
+
+    function isValidCartItem(data) {
+      return data.productId is string && isValidId(data.productId) &&
+             data.quantity is number && data.quantity > 0 && data.quantity <= 500;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['userId', 'userName', 'customerName', 'customerPhone', 'customerAddress', 'totalAmount', 'status', 'sellerIds', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['userId', 'userName', 'userEmail', 'customerName', 'customerPhone', 'customerAddress', 'deliverySlot', 'note', 'itemsSummary', 'totalWeightKg', 'totalAmount', 'status', 'sellerIds', 'isGuest', 'voucherCode', 'discountAmount', 'bonusGift', 'createdAt', 'updatedAt']) &&
+             (
+               (isSignedIn() && data.userId == request.auth.uid && data.get('isGuest', false) == false) ||
+               (!isSignedIn() && data.get('isGuest', false) == true && data.userId is string && data.userId.size() >= 8 && data.userId.size() <= 64 && data.userId.matches('^guest_[a-zA-Z0-9_\\-]+$'))
+             ) &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100 &&
+             data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 100 &&
+             data.customerPhone is string && data.customerPhone.size() >= 6 && data.customerPhone.size() <= 25 &&
+             data.customerAddress is string && data.customerAddress.size() >= 3 && data.customerAddress.size() <= 300 &&
+             data.get('userEmail', '') is string && data.get('userEmail', '').size() <= 120 &&
+             data.get('deliverySlot', '') is string && data.get('deliverySlot', '').size() <= 100 &&
+             data.get('note', '') is string && data.get('note', '').size() <= 500 &&
+             data.get('itemsSummary', '') is string && data.get('itemsSummary', '').size() <= 500 &&
+             data.get('totalWeightKg', 0) is number && data.get('totalWeightKg', 0) >= 0 && data.get('totalWeightKg', 0) <= 5000 &&
+             data.get('voucherCode', '') is string && data.get('voucherCode', '').size() <= 40 &&
+             data.get('discountAmount', 0) is number && data.get('discountAmount', 0) >= 0 && data.get('discountAmount', 0) <= 100000 &&
+             data.get('bonusGift', '') is string && data.get('bonusGift', '').size() <= 120 &&
+             data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
+             data.status == 'pending' &&
+             data.sellerIds is list && data.sellerIds.size() >= 1 && data.sellerIds.size() <= 20 && data.sellerIds[0] is string &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidLuckySpin(data, orderId) {
+      return data.keys().hasAll(['orderId', 'userId', 'customerName', 'customerPhone', 'prizeKey', 'prizeLabel', 'discountAmount', 'freeKg', 'voucherCode', 'used', 'usedOrderId', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['orderId', 'userId', 'customerName', 'customerPhone', 'prizeKey', 'prizeLabel', 'discountAmount', 'freeKg', 'voucherCode', 'used', 'usedOrderId', 'createdAt', 'updatedAt']) &&
+             data.orderId == orderId &&
+             data.userId is string && data.userId.size() >= 4 && data.userId.size() <= 128 &&
+             data.customerName is string && data.customerName.size() <= 100 &&
+             data.customerPhone is string && data.customerPhone.size() <= 25 &&
+             data.prizeKey in ['luck', 'voucher_5k', 'voucher_10k', 'free_1kg'] &&
+             data.prizeLabel is string && data.prizeLabel.size() >= 1 && data.prizeLabel.size() <= 100 &&
+             data.discountAmount is number &&
+             data.freeKg is number &&
+             (
+               (data.prizeKey == 'luck' && data.discountAmount == 0 && data.freeKg == 0) ||
+               (data.prizeKey == 'voucher_5k' && data.discountAmount == 5000 && data.freeKg == 0) ||
+               (data.prizeKey == 'voucher_10k' && data.discountAmount == 10000 && data.freeKg == 0) ||
+               (data.prizeKey == 'free_1kg' && data.discountAmount == 0 && data.freeKg == 1)
+             ) &&
+             data.voucherCode is string && data.voucherCode.size() <= 40 &&
+             data.used is bool &&
+             data.usedOrderId is string && data.usedOrderId.size() <= 128;
+    }
+
+    function isValidOrderItem(data) {
+      return data.keys().hasAll(['productId', 'productName', 'price', 'quantity', 'sellerId']) &&
+             data.keys().hasOnly(['productId', 'productName', 'price', 'unit', 'quantity', 'imageUrl', 'sellerId']) &&
+             data.productId is string && isValidId(data.productId) &&
+             data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 200 &&
+             data.price is number && data.price >= 0 && data.price <= 100000000 &&
+             data.get('unit', 'kg') is string && data.get('unit', 'kg').size() <= 20 &&
+             data.quantity is number && data.quantity > 0 && data.quantity <= 500 &&
+             data.get('imageUrl', '') is string && data.get('imageUrl', '').size() <= 1000 &&
+             data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128;
+    }
+
+    // --- Collection Rules ---
+
+    // 0.1 Health check for connection test
+    match /system/health {
+      allow get: if true;
+    }
+
+    // 0.2 Admins list
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Only manageable via console
+    }
+
+    // 1. Products: Mọi người xem, chủ trại đăng/cập nhật sản lượng mỗi ngày, khách đặt hàng trừ tồn kho
+    match /products/{productId} {
+      allow list: if true; // Public listings
+      allow get: if true;  // Public details
+      
+      allow create: if isSignedIn() && isValidId(productId) && isValidProduct(incoming()) && (incoming().sellerId == request.auth.uid || isAdmin());
+      
+      allow update: if incoming().sellerId == existing().sellerId &&
+                    incoming().createdAt == existing().createdAt &&
+                    (
+                      // Action 1: Farm owner / Admin updates product details or daily harvest batch
+                      (
+                        (isSignedIn() && isOwner(existing().sellerId) || isAdmin()) &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'imageUrl', 'category', 'updatedAt', 'stock', 'soldCount', 'dailyHarvestQty', 'harvestDate', 'harvestBatch', 'unit', 'sellerName'])
+                      ) ||
+                      // Action 2: Customer (signed-in or guest) places order, deducts stock, and increments soldCount
+                      (
+                        isValidId(productId) &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'soldCount', 'updatedAt']) &&
+                        incoming().stock is number &&
+                        incoming().stock >= 0 &&
+                        incoming().stock <= existing().get('stock', 0) &&
+                        (!('soldCount' in incoming().diff(existing()).affectedKeys()) || (
+                          incoming().soldCount is number &&
+                          incoming().soldCount >= existing().get('soldCount', 0) &&
+                          incoming().soldCount <= existing().get('soldCount', 0) + 1
+                        )) &&
+                        incoming().updatedAt == request.time
+                      )
+                    );
+      
+      allow delete: if (isSignedIn() && isOwner(existing().sellerId)) || isAdmin();
+
+      // Reviews Sub-collection
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().createdAt == request.time;
+        allow update, delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+    }
+
+    // 2. Users: Chỉ chủ sở hữu đọc/ghi profile của mình
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && incoming().createdAt == request.time;
+      allow update: if isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'lastSeen', 'role', 'storeName', 'storeDescription', 'fullName', 'nickname', 'phoneNumber', 'address', 'personalId', 'updatedAt']);
+      
+      // 3. User Carts: Sub-collection bảo mật cực cao
+      match /cart/{cartItemId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(cartItemId) && isValidCartItem(incoming());
+        allow update: if isOwner(userId) && isValidCartItem(incoming()) && 
+                      incoming().productId == existing().productId &&
+                      incoming().diff(existing()).affectedKeys().hasOnly(['quantity']);
+        allow delete: if isOwner(userId);
+      }
+
+      // 4. Friends List
+      match /friends/{friendId} {
+        allow list, get: if isOwner(userId) || isAdmin();
+        allow create: if isSignedIn() && (isOwner(userId) || request.auth.uid == friendId || isAdmin());
+        allow delete: if isSignedIn() && (isOwner(userId) || request.auth.uid == friendId || isAdmin());
+      }
+    }
+
+    // 5. Friend Requests
+    match /friendRequests/{requestId} {
+      allow list: if isSignedIn();
+      allow get: if isSignedIn() && (resource.data.fromUserId == request.auth.uid || resource.data.toUserId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && 
+                    incoming().fromUserId == request.auth.uid && 
+                    incoming().status == 'pending';
+      allow update: if isSignedIn() && 
+                    (resource.data.toUserId == request.auth.uid || resource.data.fromUserId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && 
+                    (resource.data.toUserId == request.auth.uid || resource.data.fromUserId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Group Buying
+    match /groups/{groupId} {
+      allow list, get: if isSignedIn();
+      allow create: if isSignedIn() && 
+                    incoming().get('creator_id', '') == request.auth.uid && 
+                    incoming().get('status', 'OPENING') in ["OPENING", "CLOSED", "DONE"];
+      allow update: if isSignedIn() && (isGroupLeader(groupId) || isGroupMember(groupId) || isAdmin());
+      allow delete: if isSignedIn() && (isGroupLeader(groupId) || isAdmin());
+
+      match /members/{userId} {
+        allow read: if isSignedIn();
+        allow create, update: if isSignedIn() && (request.auth.uid == userId || isGroupLeader(groupId) || isAdmin());
+        allow delete: if isSignedIn() && (request.auth.uid == userId || isGroupLeader(groupId) || isAdmin());
+      }
+
+      match /messages/{messageId} {
+        allow list, get: if isSignedIn();
+        allow create: if isSignedIn() && incoming().sender_id == request.auth.uid;
+        allow delete: if isSignedIn() && (isGroupLeader(groupId) || isAdmin());
+      }
+
+      match /orders/{orderId} {
+        allow list, get: if isSignedIn();
+        allow create: if isSignedIn() && incoming().user_id == request.auth.uid;
+        allow update: if isSignedIn() && (incoming().user_id == request.auth.uid || isGroupLeader(groupId) || isAdmin());
+        allow delete: if isSignedIn() && (isGroupLeader(groupId) || isAdmin());
+      }
+    }
+
+    // 7. Orders: Khách (đăng nhập hoặc không đăng nhập) tạo đơn hàng, Người dùng đọc đơn của mình, Admin quản lý toàn bộ
+    match /orders/{orderId} {
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || request.auth.uid in resource.data.sellerIds || isAdmin());
+      allow get: if isSignedIn() && (resource.data.userId == request.auth.uid || request.auth.uid in resource.data.sellerIds || isAdmin());
+      allow create: if isValidId(orderId) && isValidOrder(incoming());
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid in existing().sellerIds)) && 
+                    incoming().userId == existing().userId &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isAdmin();
+
+      match /items/{itemId} {
+        allow read: if isSignedIn() && (get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || request.auth.uid in get(/databases/$(database)/documents/orders/$(orderId)).data.sellerIds || isAdmin());
+        allow create: if isValidId(itemId) && isValidOrderItem(incoming()) && (
+          (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid) ||
+          (
+            !isSignedIn() &&
+            getAfter(/databases/$(database)/documents/orders/$(orderId)).data.isGuest == true &&
+            getAfter(/databases/$(database)/documents/orders/$(orderId)).data.createdAt == request.time
+          )
+        );
+      }
+    }
+
+    // 8. App Settings: Public read, Admin write
+    match /appSettings/{settingId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // 9. Lucky Spins & Vouchers: 1 spin per successful order
+    match /luckySpins/{orderId} {
+      allow get: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(orderId) &&
+                    isValidLuckySpin(incoming(), orderId) &&
+                    incoming().used == false &&
+                    incoming().usedOrderId == '' &&
+                    incoming().createdAt == request.time &&
+                    incoming().updatedAt == request.time &&
+                    !exists(/databases/$(database)/documents/luckySpins/$(orderId)) &&
+                    exists(/databases/$(database)/documents/orders/$(orderId)) &&
+                    (
+                      (
+                        isSignedIn() &&
+                        incoming().userId == request.auth.uid &&
+                        get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+                      ) ||
+                      (
+                        !isSignedIn() &&
+                        incoming().userId == get(/databases/$(database)/documents/orders/$(orderId)).data.userId &&
+                        incoming().userId.matches('^guest_[a-zA-Z0-9_\\-]+$')
+                      )
+                    );
+      allow update: if isValidLuckySpin(incoming(), orderId) &&
+                    incoming().orderId == existing().orderId &&
+                    incoming().userId == existing().userId &&
+                    incoming().prizeKey == existing().prizeKey &&
+                    incoming().discountAmount == existing().discountAmount &&
+                    incoming().freeKg == existing().freeKg &&
+                    incoming().voucherCode == existing().voucherCode &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().updatedAt == request.time &&
+                    (
+                      (
+                        isAdmin() &&
+                        incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedOrderId', 'updatedAt'])
+                      ) ||
+                      (
+                        incoming().diff(existing()).affectedKeys().hasOnly(['used', 'usedOrderId', 'updatedAt']) &&
+                        existing().used == false &&
+                        incoming().used == true &&
+                        isValidId(incoming().usedOrderId) &&
+                        existsAfter(/databases/$(database)/documents/orders/$(incoming().usedOrderId)) &&
+                        (
+                          (isSignedIn() && existing().userId == request.auth.uid) ||
+                          (!isSignedIn() && existing().userId == getAfter(/databases/$(database)/documents/orders/$(incoming().usedOrderId)).data.userId)
+                        )
+                      )
+                    );
+      allow delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,316 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Thông tin mẻ nấm sò thu hoạch trong ngày",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Tên loại nấm" },
+        "description": { "type": "string", "description": "Mô tả cách trồng và chế biến" },
+        "price": { "type": "number", "description": "Giá bán theo đơn vị (VNĐ/kg)" },
+        "unit": { "type": "string", "description": "Đơn vị tính (kg, bịch, combo)" },
+        "stock": { "type": "number", "description": "Số lượng còn lại trong ngày (kg)" },
+        "soldCount": { "type": "number", "description": "Số lượt khách đã đặt mua" },
+        "dailyHarvestQty": { "type": "number", "description": "Tổng sản lượng thu hoạch hôm nay (kg)" },
+        "harvestDate": { "type": "string", "description": "Ngày thu hoạch (YYYY-MM-DD)" },
+        "harvestBatch": { "type": "string", "description": "Đợt thu hoạch trong ngày" },
+        "imageUrl": { "type": "string", "description": "Link ảnh sản phẩm" },
+        "sellerId": { "type": "string", "description": "UID chủ trại" },
+        "sellerName": { "type": "string", "description": "Tên trang trại" },
+        "category": { "type": "string", "description": "Phân loại nấm" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "price", "imageUrl", "sellerId"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Thông tin người dùng và trang trại",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["buyer", "seller", "admin"] },
+        "storeName": { "type": "string" },
+        "storeDescription": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "lastSeen": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["displayName", "email"]
+    },
+    "CartItem": {
+      "title": "CartItem",
+      "description": "Sản phẩm trong giỏ hàng",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "price": { "type": "number" },
+        "unit": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "quantity": { "type": "number" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "quantity"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Đơn đặt nấm của khách hàng",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerPhone": { "type": "string" },
+        "customerAddress": { "type": "string" },
+        "deliverySlot": { "type": "string" },
+        "note": { "type": "string" },
+        "itemsSummary": { "type": "string" },
+        "totalWeightKg": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "processing", "shipped", "delivered", "cancelled"] },
+        "sellerIds": { "type": "array", "items": { "type": "string" } },
+        "isGuest": { "type": "boolean", "description": "Đơn đặt nhanh không cần đăng nhập Google" },
+        "voucherCode": { "type": "string", "maxLength": 40, "description": "Mã ưu đãi vòng quay áp dụng" },
+        "discountAmount": { "type": "number", "description": "Số tiền giảm từ voucher (VNĐ)" },
+        "bonusGift": { "type": "string", "maxLength": 120, "description": "Quà tặng kèm từ vòng quay (VD: Tặng 1 kg nấm)" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "totalAmount", "status", "createdAt", "sellerIds"]
+    },
+    "OrderItem": {
+      "title": "OrderItem",
+      "description": "Chi tiết sản phẩm trong đơn hàng",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "price": { "type": "number" },
+        "unit": { "type": "string" },
+        "quantity": { "type": "number" }
+      },
+      "required": ["productId", "quantity", "price"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Đánh giá sản phẩm từ người mua",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "rating": { "type": "number", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "rating", "comment", "createdAt"]
+    },
+    "Friend": {
+      "title": "Friend",
+      "description": "Thông tin bạn bè đã kết nối",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "personalId": { "type": "string" },
+        "addedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "addedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Yêu cầu kết bạn giữa các người dùng",
+      "type": "object",
+      "properties": {
+        "fromUserId": { "type": "string" },
+        "fromUserName": { "type": "string" },
+        "fromUserPhoto": { "type": "string" },
+        "fromPersonalId": { "type": "string" },
+        "toUserId": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUserId", "toUserId", "status", "createdAt"]
+    },
+    "GroupBuying": {
+      "title": "GroupBuying",
+      "description": "Nhóm mua chung nông sản",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Tên nhóm" },
+        "description": { "type": "string", "description": "Mô tả nhóm" },
+        "creator_id": { "type": "string", "description": "UID người tạo (Leader)" },
+        "product_id": { "type": "string", "description": "ID sản phẩm gom chung" },
+        "status": { "type": "string", "enum": ["OPENING", "CLOSED", "DONE"] },
+        "memberIds": { "type": "array", "items": { "type": "string" }, "description": "List for security Master Gate" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "creator_id", "status", "created_at"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Thành viên trong nhóm mua chung",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["LEADER", "MEMBER"] },
+        "joined_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "role", "joined_at"]
+    },
+    "GroupOrder": {
+      "title": "GroupOrder",
+      "description": "Đơn hàng của cá nhân trong nhóm",
+      "type": "object",
+      "properties": {
+        "group_id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "quantity": { "type": "number" },
+        "total_price": { "type": "number" },
+        "payment_status": { "type": "string", "enum": ["PENDING", "PAID"] },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["group_id", "user_id", "quantity", "total_price", "payment_status"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Tin nhắn trong nhóm chat",
+      "type": "object",
+      "properties": {
+        "group_id": { "type": "string" },
+        "sender_id": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderPhoto": { "type": "string" },
+        "content": { "type": "string" },
+        "sent_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["group_id", "sender_id", "content", "sent_at"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Cấu hình giao diện và nội dung website",
+      "type": "object",
+      "properties": {
+        "header": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "logoUrl": { "type": "string" }
+          }
+        },
+        "footer": {
+          "type": "object",
+          "properties": {
+            "description": { "type": "string" },
+            "address": { "type": "string" },
+            "phone": { "type": "string" },
+            "email": { "type": "string" },
+            "facebookUrl": { "type": "string" },
+            "instagramUrl": { "type": "string" },
+            "twitterUrl": { "type": "string" }
+          }
+        },
+        "hero": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "subtitle": { "type": "string" },
+            "imageUrl": { "type": "string" }
+          }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string" }
+      }
+    },
+    "LuckySpin": {
+      "title": "LuckySpin",
+      "description": "Kết quả vòng quay may mắn và voucher gắn với mỗi đơn hàng thành công",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 100 },
+        "customerPhone": { "type": "string", "maxLength": 25 },
+        "prizeKey": { "type": "string", "enum": ["luck", "voucher_5k", "voucher_10k", "free_1kg"] },
+        "prizeLabel": { "type": "string", "maxLength": 100 },
+        "discountAmount": { "type": "number" },
+        "freeKg": { "type": "number" },
+        "voucherCode": { "type": "string", "maxLength": 40 },
+        "used": { "type": "boolean" },
+        "usedOrderId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "prizeKey", "prizeLabel", "discountAmount", "freeKg", "voucherCode", "used", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/appSettings/{settingId}": {
+      "schema": "AppSettings",
+      "description": "Cấu hình dùng chung cho toàn app (header, footer, hero...)"
+    },
+    "/groups/{groupId}/orders/{orderId}": {
+      "schema": "GroupOrder",
+      "description": "Đơn hàng cá nhân trong nhóm"
+    },
+    "/groups/{groupId}/messages/{messageId}": {
+      "schema": "GroupMessage",
+      "description": "Tin nhắn hội thoại trong nhóm"
+    },
+    "/groups/{groupId}": {
+      "schema": "GroupBuying",
+      "description": "Thông tin các nhóm mua chung"
+    },
+    "/groups/{groupId}/members/{userId}": {
+      "schema": "GroupMember",
+      "description": "Danh sách thành viên của một nhóm"
+    },
+    "/products/{productId}": {
+      "schema": "Product",
+      "description": "Danh mục sản phẩm toàn hệ thống"
+    },
+    "/products/{productId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Danh sách đánh giá của sản phẩm"
+    },
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Thông tin hồ sơ người dùng"
+    },
+    "/users/{userId}/cart/{cartItemId}": {
+      "schema": "CartItem",
+      "description": "Giỏ hàng cá nhân của người dùng"
+    },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": "Friend",
+      "description": "Danh sách bạn bè của người dùng"
+    },
+    "/friendRequests/{requestId}": {
+      "schema": "FriendRequest",
+      "description": "Các yêu cầu kết bạn đang chờ xử lý hoặc đã kết thúc"
+    },
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Thông tin đơn hàng tổng quát"
+    },
+    "/orders/{orderId}/items/{itemId}": {
+      "schema": "OrderItem",
+      "description": "Dòng hàng chi tiết trong đơn hàng"
+    },
+    "/admins/{adminId}": {
+      "schema": "object",
+      "description": "Danh sách UID có quyền admin"
+    },
+    "/luckySpins/{orderId}": {
+      "schema": "LuckySpin",
+      "description": "Lượt quay may mắn và voucher theo từng đơn hàng"
+    }
+  }
+}

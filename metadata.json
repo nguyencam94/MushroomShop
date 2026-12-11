@@ -1,0 +1,6 @@
+{
+  "name": "Nông Sản Việt",
+  "description": "Trang trại nấm sò tươi thu hoạch mỗi sáng, đặt mua trực tiếp theo cân và giao trong ngày.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}
