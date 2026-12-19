@@ -128,6 +128,20 @@ service cloud.firestore {
              data.sellerId is string && data.sellerId.size() >= 1 && data.sellerId.size() <= 128;
     }
 
+    function isValidComment(data, productId) {
+      return data.keys().hasAll(['productId', 'parentId', 'replyToName', 'authorId', 'authorName', 'authorAvatar', 'isAdminAuthor', 'content', 'likesCount', 'createdAt', 'updatedAt']) &&
+             data.keys().hasOnly(['productId', 'parentId', 'replyToName', 'authorId', 'authorName', 'authorAvatar', 'isAdminAuthor', 'content', 'likesCount', 'createdAt', 'updatedAt']) &&
+             data.productId == productId &&
+             data.parentId is string && data.parentId.size() <= 128 &&
+             data.replyToName is string && data.replyToName.size() <= 80 &&
+             data.authorId is string && data.authorId.size() >= 4 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorAvatar is string && data.authorAvatar.size() <= 500 &&
+             data.isAdminAuthor is bool &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 1000 &&
+             data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 100000;
+    }
+
     // --- Collection Rules ---
 
     // 0.1 Health check for connection test
@@ -179,6 +193,57 @@ service cloud.firestore {
         allow read: if true;
         allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().createdAt == request.time;
         allow update, delete: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      }
+
+      // Facebook-style public comments & replies (signed-in + guest buyers, no PII stored)
+      match /comments/{commentId} {
+        allow list, get: if true;
+        allow create: if isValidId(commentId) &&
+                      isValidComment(incoming(), productId) &&
+                      exists(/databases/$(database)/documents/products/$(productId)) &&
+                      incoming().likesCount == 0 &&
+                      incoming().createdAt == request.time &&
+                      incoming().updatedAt == request.time &&
+                      (
+                        incoming().parentId == '' ||
+                        (
+                          isValidId(incoming().parentId) &&
+                          exists(/databases/$(database)/documents/products/$(productId)/comments/$(incoming().parentId))
+                        )
+                      ) &&
+                      (
+                        (
+                          isSignedIn() &&
+                          incoming().authorId == request.auth.uid &&
+                          (!incoming().isAdminAuthor || isAdmin())
+                        ) ||
+                        (
+                          !isSignedIn() &&
+                          incoming().authorId.size() >= 8 &&
+                          incoming().authorId.size() <= 64 &&
+                          incoming().authorId.matches('^guest_[a-zA-Z0-9_\\-]+$') &&
+                          incoming().isAdminAuthor == false
+                        )
+                      );
+        allow update: if isValidComment(incoming(), productId) &&
+                      incoming().productId == existing().productId &&
+                      incoming().parentId == existing().parentId &&
+                      incoming().authorId == existing().authorId &&
+                      incoming().isAdminAuthor == existing().isAdminAuthor &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      (
+                        (
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt']) &&
+                          incoming().likesCount >= existing().likesCount - 1 &&
+                          incoming().likesCount <= existing().likesCount + 1
+                        ) ||
+                        (
+                          (isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid)) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt'])
+                        )
+                      );
+        allow delete: if isAdmin() || (isSignedIn() && existing().authorId == request.auth.uid);
       }
     }
 

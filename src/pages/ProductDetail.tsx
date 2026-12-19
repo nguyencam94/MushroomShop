@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { doc, getDoc, collection, addDoc, serverTimestamp, query, where, getDocs, updateDoc, increment, orderBy } from 'firebase/firestore';
-import { db, Product } from '../lib/firebase';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { doc, getDoc, deleteDoc, collection, addDoc, serverTimestamp, query, where, getDocs, updateDoc, increment, orderBy } from 'firebase/firestore';
+import { db, Product, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useAuth } from '../components/AuthProvider';
 import { formatCurrency } from '../lib/utils';
 import { formatKg } from '../lib/farmAssets';
 import { addToGuestCart } from '../lib/guestStore';
 import { QuickOrderModal } from '../components/QuickOrderModal';
-import { ShoppingCart, ArrowLeft, Loader2, ShieldCheck, Truck, Plus, Minus, Star, Sprout, MessageSquare } from 'lucide-react';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ProductComments } from '../components/ProductComments';
+import { ShoppingCart, ArrowLeft, Loader2, ShieldCheck, Truck, Plus, Minus, Star, Sprout, MessageSquare, Trash2, SlidersHorizontal } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface Review {
@@ -21,8 +23,9 @@ interface Review {
 
 export const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
+  const isAdmin = profile?.role === 'admin' || user?.email === 'nguyencam94@gmail.com';
   const [product, setProduct] = useState<Product | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,6 +38,8 @@ export const ProductDetail: React.FC = () => {
   const [showQuickOrder, setShowQuickOrder] = useState(false);
   const [showFloatingBar, setShowFloatingBar] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletingProduct, setDeletingProduct] = useState(false);
 
   const isSignedIn = () => !!user;
 
@@ -190,15 +195,53 @@ export const ProductDetail: React.FC = () => {
     setQuantity(next);
   };
 
+  const handleConfirmDelete = async () => {
+    if (!id) return;
+    setDeletingProduct(true);
+    try {
+      await deleteDoc(doc(db, 'products', id));
+      toast.success(`Đã xóa "${product.name}"`);
+      setShowDeleteConfirm(false);
+      navigate('/');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `products/${id}`);
+      toast.error('Không thể xóa mặt hàng. Vui lòng thử lại.');
+    } finally {
+      setDeletingProduct(false);
+    }
+  };
+
   return (
     <div className="py-6 sm:py-10 space-y-12">
-      <button
-        type="button"
-        onClick={() => navigate(-1)}
-        className="inline-flex items-center gap-2 text-stone-500 hover:text-stone-900 transition-colors font-medium text-sm"
-      >
-        <ArrowLeft className="w-4 h-4" /> Quay lại
-      </button>
+      <div className="flex items-center justify-between gap-4">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="inline-flex items-center gap-2 text-stone-500 hover:text-stone-900 transition-colors font-medium text-sm cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" /> Quay lại
+        </button>
+
+        {isAdmin && (
+          <div className="flex items-center gap-3 text-xs sm:text-sm">
+            <Link
+              to="/admin?tab=products"
+              className="inline-flex items-center gap-1.5 font-semibold text-emerald-800 hover:underline"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              <span>Quản lý mặt hàng</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setShowDeleteConfirm(true)}
+              className="inline-flex items-center gap-1.5 font-semibold text-red-700 hover:underline cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Xóa mặt hàng</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* Contiguous Purchase Module */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-stretch">
@@ -351,9 +394,17 @@ export const ProductDetail: React.FC = () => {
         </div>
       </div>
 
+      {/* Facebook-style comments & replies directly below image & description */}
+      {product.id && (
+        <ProductComments
+          productId={product.id}
+          productName={product.name}
+        />
+      )}
+
       {/* Compact Mobile Sticky Bar (<= 15% viewport height) */}
       {showFloatingBar && !isOutOfStock && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 sm:hidden bg-white/95 backdrop-blur-md border-t border-stone-200 px-4 py-3 flex items-center justify-between gap-3">
+        <div className="fixed bottom-0 left-0 right-0 z-40 sm:hidden bg-white/95 backdrop-blur-md border-t border-stone-200 px-4 py-3 pb-safe flex items-center justify-between gap-3 shadow-[0_-4px_20px_rgba(28,25,23,0.06)]">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-stone-900 truncate">{product.name}</p>
             <p className="text-sm font-bold text-emerald-800 font-mono tabular-nums">
@@ -497,6 +548,18 @@ export const ProductDetail: React.FC = () => {
         product={showQuickOrder ? product : null}
         initialQty={quantity}
         onClose={() => setShowQuickOrder(false)}
+      />
+
+      <ConfirmDialog
+        open={showDeleteConfirm}
+        loading={deletingProduct}
+        title={`Xóa "${product.name}"?`}
+        description="Mặt hàng này sẽ bị xóa vĩnh viễn khỏi trang bán. Các đơn hàng khách đã đặt trước đó vẫn được giữ nguyên."
+        confirmLabel="Xóa mặt hàng"
+        onConfirm={handleConfirmDelete}
+        onCancel={() => {
+          if (!deletingProduct) setShowDeleteConfirm(false);
+        }}
       />
     </div>
   );

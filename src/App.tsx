@@ -17,6 +17,7 @@ import { GroupOrderDetail } from './pages/GroupOrderDetail';
 import { AdminSettings } from './pages/AdminSettings';
 import { LuckyWheelPage } from './pages/LuckyWheelPage';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { SettingsProvider } from './components/SettingsProvider';
 import { useEffect } from 'react';
 import { testFirestoreConnection } from './lib/firebase';
@@ -29,7 +30,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-[#FAF9F6] text-stone-900 font-sans selection:bg-emerald-800 selection:text-white flex flex-col">
       <Navbar />
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-16 sm:pb-20 flex-grow w-full">
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pb-24 md:pb-20 flex-grow w-full">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/product/:id" element={<ProductDetail />} />
@@ -48,11 +49,12 @@ function AppContent() {
         </Routes>
       </main>
       <Footer />
+      <MobileBottomNav />
       <Toaster
-        position="bottom-right"
+        position="top-center"
         toastOptions={{
-          className: 'font-bold rounded-2xl shadow-xl border border-stone-200',
-          duration: 3000,
+          className: 'font-semibold text-sm rounded-2xl shadow-lg border border-stone-200',
+          duration: 2800,
         }}
       />
     </div>

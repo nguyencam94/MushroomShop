@@ -1,14 +1,16 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
-import { db, Product, loginWithGoogle } from '../lib/firebase';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
+import { db, Product, loginWithGoogle, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useAuth } from '../components/AuthProvider';
 import { useSettings } from '../components/SettingsProvider';
 import { ProductCard } from '../components/ProductCard';
 import { SearchBar } from '../components/SearchBar';
 import { QuickOrderModal } from '../components/QuickOrderModal';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ProductComments } from '../components/ProductComments';
 import { FARM_ASSETS, formatKg, getTodayDateString, isMushroomProduct, MUSHROOM_CATEGORIES } from '../lib/farmAssets';
 import { formatCurrency } from '../lib/utils';
-import { Loader2, Sprout, SlidersHorizontal, ShoppingBag, Plus, Minus, ArrowRight, PenLine, Save, X } from 'lucide-react';
+import { Loader2, Sprout, SlidersHorizontal, ShoppingBag, Plus, Minus, ArrowRight, PenLine, Save, X, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
@@ -29,6 +31,8 @@ export const Home: React.FC = () => {
   const [introTitleDraft, setIntroTitleDraft] = useState('');
   const [introTextDraft, setIntroTextDraft] = useState('');
   const [savingIntro, setSavingIntro] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Product | null>(null);
+  const [deletingProduct, setDeletingProduct] = useState(false);
 
   const isAdmin = profile?.role === 'admin' || user?.email === 'nguyencam94@gmail.com';
 
@@ -201,6 +205,24 @@ export const Home: React.FC = () => {
     setQuickOrderProduct(product);
   };
 
+  const handleConfirmDeleteProduct = async () => {
+    if (!pendingDelete?.id) return;
+    setDeletingProduct(true);
+    try {
+      await deleteDoc(doc(db, 'products', pendingDelete.id));
+      toast.success(`Đã xóa "${pendingDelete.name}"`);
+      if (featuredId === pendingDelete.id) {
+        setFeaturedId(null);
+      }
+      setPendingDelete(null);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `products/${pendingDelete.id}`);
+      toast.error('Không thể xóa mặt hàng. Vui lòng thử lại.');
+    } finally {
+      setDeletingProduct(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3 px-4 text-center">
@@ -227,16 +249,16 @@ export const Home: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 sm:space-y-10 py-2 sm:py-8">
+    <div className="space-y-4 sm:space-y-10 py-3 sm:py-8">
       {/* Main Split Buy-Sell Showcase Frame (Left: Mushroom Photo + Intro Text Box, Right: Purchase Box with Big Order Button) */}
       {featuredProduct ? (
         <section
           aria-label="Khung đặt mua nấm chính"
-          className="bg-white border border-stone-200 rounded-2xl sm:rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
+          className="bg-white border border-stone-200/90 rounded-2xl sm:rounded-3xl shadow-[0_2px_16px_rgba(28,25,23,0.04)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
         >
           {/* Left: Mushroom Photo + Description / Intro Text Box */}
           <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-stone-200">
-            <div className="relative h-32 sm:h-52 lg:h-auto lg:flex-1 lg:min-h-[300px] bg-stone-100 overflow-hidden">
+            <div className="relative h-44 sm:h-56 lg:h-auto lg:flex-1 lg:min-h-[300px] bg-stone-100 overflow-hidden">
               {!featuredImgFailed && featuredProduct.imageUrl ? (
                 <img
                   src={featuredProduct.imageUrl}
@@ -370,13 +392,13 @@ export const Home: React.FC = () => {
             <div className="space-y-2.5 sm:space-y-4">
               {/* Variety selector tabs: single scrollable strip on mobile, wrapped on desktop */}
               {products.length > 1 && (
-                <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pb-0.5">
+                <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5">
                   {products.map((p) => (
                     <button
                       key={p.id}
                       type="button"
                       onClick={() => setFeaturedId(p.id || null)}
-                      className={`px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         featuredProduct.id === p.id
                           ? 'bg-emerald-800 text-white'
                           : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
@@ -443,7 +465,7 @@ export const Home: React.FC = () => {
             <div className="space-y-2.5 sm:space-y-4">
               {!featuredOutOfStock && (
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 overflow-x-auto min-w-0">
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
                     {quickWeights.map((w) => (
                       <button
                         key={w}
@@ -510,13 +532,24 @@ export const Home: React.FC = () => {
                 </Link>
 
                 {isAdmin && (
-                  <Link
-                    to="/admin"
-                    className="text-emerald-800 hover:underline font-semibold inline-flex items-center gap-1"
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span>Cập nhật số cân</span>
-                  </Link>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <Link
+                      to="/admin?tab=products"
+                      className="text-emerald-800 hover:underline font-semibold inline-flex items-center gap-1"
+                    >
+                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                      <span>Quản lý mặt hàng</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setPendingDelete(featuredProduct)}
+                      className="text-red-700 hover:underline font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Xóa mục này</span>
+                      <span className="sm:hidden">Xóa</span>
+                    </button>
+                  </div>
                 )}
               </div>
             </div>
@@ -545,6 +578,14 @@ export const Home: React.FC = () => {
         </div>
       )}
 
+      {/* Facebook-style comments & replies directly below image & description */}
+      {featuredProduct?.id && (
+        <ProductComments
+          productId={featuredProduct.id}
+          productName={featuredProduct.name}
+        />
+      )}
+
       {/* Remaining varieties grid (when farm offers multiple products) */}
       {products.length > 1 && (
         <section className="space-y-5">
@@ -557,13 +598,13 @@ export const Home: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
             {['Tất cả', ...MUSHROOM_CATEGORIES].map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   selectedCategory === cat
                     ? 'bg-emerald-800 text-white'
                     : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
@@ -588,12 +629,14 @@ export const Home: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
                   onQuickOrder={(p) => openOrderModal(p, 1)}
+                  isAdmin={isAdmin}
+                  onDeleteProduct={isAdmin ? (p) => setPendingDelete(p) : undefined}
                 />
               ))}
             </div>
@@ -606,6 +649,18 @@ export const Home: React.FC = () => {
         product={quickOrderProduct}
         initialQty={quickOrderInitialQty}
         onClose={() => setQuickOrderProduct(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        loading={deletingProduct}
+        title={`Xóa "${pendingDelete?.name || 'mặt hàng này'}"?`}
+        description="Mặt hàng này sẽ bị xóa vĩnh viễn khỏi trang bán. Các đơn hàng khách đã đặt trước đó vẫn được giữ nguyên."
+        confirmLabel="Xóa mặt hàng"
+        onConfirm={handleConfirmDeleteProduct}
+        onCancel={() => {
+          if (!deletingProduct) setPendingDelete(null);
+        }}
       />
     </div>
   );

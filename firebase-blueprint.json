@@ -249,6 +249,25 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["orderId", "userId", "prizeKey", "prizeLabel", "discountAmount", "freeKg", "voucherCode", "used", "createdAt", "updatedAt"]
+    },
+    "ProductComment": {
+      "title": "ProductComment",
+      "description": "Bình luận và trả lời kiểu Facebook ngay dưới hình ảnh & mô tả sản phẩm",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128 },
+        "parentId": { "type": "string", "maxLength": 128, "description": "Rỗng nếu là bình luận gốc, ID bình luận cha nếu là phản hồi" },
+        "replyToName": { "type": "string", "maxLength": 80, "description": "Tên người được gắn thẻ khi trả lời" },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "isAdminAuthor": { "type": "boolean" },
+        "content": { "type": "string", "maxLength": 1000 },
+        "likesCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "parentId", "replyToName", "authorId", "authorName", "authorAvatar", "isAdminAuthor", "content", "likesCount", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -279,6 +298,10 @@
     "/products/{productId}/reviews/{reviewId}": {
       "schema": "Review",
       "description": "Danh sách đánh giá của sản phẩm"
+    },
+    "/products/{productId}/comments/{commentId}": {
+      "schema": "ProductComment",
+      "description": "Bình luận và phản hồi mua hàng trực tiếp của sản phẩm"
     },
     "/users/{userId}": {
       "schema": "User",

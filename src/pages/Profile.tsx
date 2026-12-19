@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../components/AuthProvider';
 import { useNavigate } from 'react-router-dom';
 import { collection, query, where, onSnapshot } from 'firebase/firestore';
-import { db, logout } from '../lib/firebase';
+import { db, loginWithGoogle, logout } from '../lib/firebase';
+import { getGuestOrders, getLocalAvailableVouchers } from '../lib/guestStore';
+import { useSettings } from '../components/SettingsProvider';
 import {
   UserCircle,
   ShoppingBag,
@@ -11,22 +13,21 @@ import {
   BadgeCheck,
   Copy,
   LogOut,
+  LogIn,
   Loader2,
   Store,
   Sprout,
+  Gift,
+  Phone,
+  MapPin,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export const Profile: React.FC = () => {
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, cartCount } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
   const [orderCount, setOrderCount] = useState<number>(0);
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      navigate('/');
-    }
-  }, [authLoading, user, navigate]);
 
   useEffect(() => {
     if (!user) return;
@@ -43,10 +44,106 @@ export const Profile: React.FC = () => {
     return () => unsubscribe();
   }, [user]);
 
-  if (authLoading || !user) {
+  if (authLoading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-emerald-700" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    const guestOrdersCount = getGuestOrders().length;
+    const guestVouchersCount = getLocalAvailableVouchers().length;
+    const guestMenu = [
+      {
+        title: 'Đơn đặt nấm của tôi',
+        subtitle: guestOrdersCount > 0 ? `${guestOrdersCount} đơn đã lưu trên thiết bị này` : 'Xem lại đơn đã đặt nhanh',
+        icon: ShoppingBag,
+        iconClass: 'bg-emerald-50 text-emerald-800',
+        path: '/profile/orders',
+      },
+      {
+        title: 'Vòng quay & Voucher',
+        subtitle: guestVouchersCount > 0 ? `Bạn đang có ${guestVouchersCount} voucher chưa dùng` : 'Quay thưởng sau mỗi đơn hàng',
+        icon: Gift,
+        iconClass: 'bg-amber-50 text-amber-800',
+        path: '/vong-quay',
+      },
+      {
+        title: 'Giỏ hàng hiện tại',
+        subtitle: cartCount > 0 ? `${cartCount} mục trong giỏ` : 'Thêm nấm tươi để đặt nhiều loại',
+        icon: Store,
+        iconClass: 'bg-stone-100 text-stone-700',
+        path: '/cart',
+      },
+    ];
+
+    return (
+      <div className="max-w-2xl mx-auto py-5 sm:py-10 space-y-5">
+        <header className="bg-white p-5 sm:p-7 rounded-2xl sm:rounded-3xl border border-stone-200 space-y-4">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-50 text-emerald-800 flex items-center justify-center shrink-0">
+              <UserCircle className="w-9 h-9" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-stone-900">
+                Khách mua hàng
+              </h1>
+              <p className="text-xs sm:text-sm text-stone-500 mt-0.5 leading-relaxed">
+                Bạn vẫn đặt nấm, quay thưởng và bình luận bình thường không cần đăng nhập.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => loginWithGoogle()}
+            className="w-full h-11 sm:h-12 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          >
+            <LogIn className="w-4 h-4" />
+            <span>Đăng nhập bằng Google để đồng bộ</span>
+          </button>
+        </header>
+
+        <div className="bg-white rounded-2xl border border-stone-200 divide-y divide-stone-100 overflow-hidden">
+          {guestMenu.map((item) => (
+            <button
+              key={item.path}
+              type="button"
+              onClick={() => navigate(item.path)}
+              className="w-full text-left p-4 flex items-center gap-3.5 hover:bg-stone-50 active:bg-stone-100 transition-colors cursor-pointer"
+            >
+              <div className={`w-10 h-10 rounded-xl ${item.iconClass} flex items-center justify-center shrink-0`}>
+                <item.icon className="w-5 h-5" />
+              </div>
+              <div className="flex-grow min-w-0">
+                <h2 className="text-sm font-bold text-stone-900 truncate">{item.title}</h2>
+                <p className="text-xs text-stone-500 truncate mt-0.5">{item.subtitle}</p>
+              </div>
+              <ChevronRight className="w-4 h-4 text-stone-300 shrink-0" />
+            </button>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-stone-200 p-4 space-y-2.5 text-xs text-stone-600">
+          <p className="font-bold text-stone-900 text-sm">Liên hệ {settings.header.title}</p>
+          {settings.footer.phone && (
+            <a
+              href={`tel:${settings.footer.phone}`}
+              className="flex items-center gap-2 text-emerald-800 font-mono font-bold tabular-nums"
+            >
+              <Phone className="w-4 h-4 shrink-0" />
+              <span>{settings.footer.phone}</span>
+            </a>
+          )}
+          {settings.footer.address && (
+            <div className="flex items-start gap-2">
+              <MapPin className="w-4 h-4 text-stone-400 shrink-0 mt-0.5" />
+              <span>{settings.footer.address}</span>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
