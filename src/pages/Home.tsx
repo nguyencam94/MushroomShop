@@ -254,10 +254,10 @@ export const Home: React.FC = () => {
       {featuredProduct ? (
         <section
           aria-label="Khung đặt mua nấm chính"
-          className="bg-white border border-stone-200/90 rounded-2xl sm:rounded-3xl shadow-[0_2px_16px_rgba(28,25,23,0.04)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch"
+          className="bg-white border border-stone-200/90 rounded-2xl sm:rounded-3xl shadow-[0_2px_16px_rgba(28,25,23,0.04)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch w-full min-w-0"
         >
           {/* Left: Mushroom Photo + Description / Intro Text Box */}
-          <div className="lg:col-span-7 flex flex-col border-b lg:border-b-0 lg:border-r border-stone-200">
+          <div className="lg:col-span-7 min-w-0 flex flex-col border-b lg:border-b-0 lg:border-r border-stone-200">
             <div className="relative h-44 sm:h-56 lg:h-auto lg:flex-1 lg:min-h-[300px] bg-stone-100 overflow-hidden">
               {!featuredImgFailed && featuredProduct.imageUrl ? (
                 <img
@@ -388,25 +388,38 @@ export const Home: React.FC = () => {
           </div>
 
           {/* Right: Purchase Panel */}
-          <div className="lg:col-span-5 p-3.5 sm:p-8 flex flex-col justify-between gap-2.5 sm:gap-6 bg-white">
-            <div className="space-y-2.5 sm:space-y-4">
-              {/* Variety selector tabs: single scrollable strip on mobile, wrapped on desktop */}
+          <div className="lg:col-span-5 min-w-0 p-3.5 sm:p-8 flex flex-col justify-between gap-2.5 sm:gap-6 bg-white">
+            <div className="min-w-0 space-y-2.5 sm:space-y-4">
+              {/* Variety selector tabs: true horizontal swipe strip on mobile, wrapped on desktop */}
               {products.length > 1 && (
-                <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 pb-0.5">
-                  {products.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setFeaturedId(p.id || null)}
-                      className={`px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        featuredProduct.id === p.id
-                          ? 'bg-emerald-800 text-white'
-                          : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                      }`}
-                    >
-                      {p.category || p.name}
-                    </button>
-                  ))}
+                <div className="relative -mx-3.5 sm:mx-0">
+                  <div className="flex flex-nowrap overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 px-3.5 sm:px-0 pr-8 sm:pr-0 pb-0.5 touch-pan-x overscroll-x-contain">
+                    {products.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={(e) => {
+                          setFeaturedId(p.id || null);
+                          e.currentTarget.scrollIntoView({
+                            behavior: 'smooth',
+                            inline: 'center',
+                            block: 'nearest',
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                          featuredProduct.id === p.id
+                            ? 'bg-emerald-800 text-white'
+                            : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                        }`}
+                      >
+                        {p.category || p.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white to-transparent"
+                  />
                 </div>
               )}
 
@@ -462,10 +475,10 @@ export const Home: React.FC = () => {
             </div>
 
             {/* Weight Choice + 1 Big Order Button */}
-            <div className="space-y-2.5 sm:space-y-4">
+            <div className="min-w-0 space-y-2.5 sm:space-y-4">
               {!featuredOutOfStock && (
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0 touch-pan-x overscroll-x-contain">
                     {quickWeights.map((w) => (
                       <button
                         key={w}
@@ -598,21 +611,34 @@ export const Home: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            {['Tất cả', ...MUSHROOM_CATEGORIES].map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                  selectedCategory === cat
-                    ? 'bg-emerald-800 text-white'
-                    : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+          <div className="relative -mx-3 sm:mx-0">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-3 sm:px-0 pr-8 sm:pr-0 pb-1 touch-pan-x overscroll-x-contain">
+              {['Tất cả', ...MUSHROOM_CATEGORIES].map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={(e) => {
+                    setSelectedCategory(cat);
+                    e.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      inline: 'center',
+                      block: 'nearest',
+                    });
+                  }}
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    selectedCategory === cat
+                      ? 'bg-emerald-800 text-white'
+                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+            <div
+              aria-hidden="true"
+              className="sm:hidden pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-[#FAF9F6] to-transparent"
+            />
           </div>
 
           {filteredProducts.length === 0 ? (
